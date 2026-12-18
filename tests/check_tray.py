@@ -44,6 +44,14 @@ def main():
         report["live_quota_icon_and_hover_countdown"] = True
         report["remaining_percent"] = app.quota.remaining_percent
         report["hover_text"] = app.tooltip()
+        # A real replacement read must not blank a still-valid last success.
+        previous_quota, previous_label = app.quota, app.icon_label
+        app.refresh()
+        assert app.busy and app.quota is previous_quota and app.icon_label == previous_label
+        assert "正在刷新" in app.tooltip() and "上次成功读数" in app.tooltip()
+        pump(root, lambda: not app.busy)
+        assert app.quota is not None, app.reason
+        report["real_refresh_keeps_valid_percentage_without_flashing_dashes"] = True
         # Advance only the scheduler deadline; UI quota still comes from the real RPC.
         previous_fetch = app.quota.fetched_at
         app._auto_refresh_enabled = True

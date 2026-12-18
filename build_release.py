@@ -5,7 +5,7 @@ from pathlib import Path
 import zipfile
 
 
-VERSION = "1.2.1"
+VERSION = "1.2.2"
 PROJECT = "codex-weekly-widget"
 RELEASE_FILES = (
     ".gitignore", "LICENSE", "README.md",

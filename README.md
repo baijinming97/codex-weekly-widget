@@ -6,7 +6,7 @@ Windows 系统托盘中的 Codex 周额度数字图标，使用本机官方 Code
 
 推荐使用 **Windows 10/11 x64 安装版**。需要已安装并登录、支持 App Server 额度接口的官方 Codex；工具不会替你安装 Codex 或登录。
 
-1. 从 [最新 Release](https://github.com/baijinming97/codex-weekly-widget/releases/latest) 下载 **CodexWeeklyWidget-Setup-v1.2.1-x64.exe**。
+1. 从 [最新 Release](https://github.com/baijinming97/codex-weekly-widget/releases/latest) 下载 **CodexWeeklyWidget-Setup-v1.2.2-x64.exe**。
 2. 双击，点击 **安装并启动**。无需解压、运行命令或安装 Python，也无需管理员权限。
 3. 之后双击桌面 **Codex（含额度）**；也可以在开始菜单 **Codex 周额度 → 仅启动额度图标** 中单独启动图标。
 
@@ -43,7 +43,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Create-Codex-Shortcut.
 - 彻底关闭请在托盘右键选择 **退出**。
 - 如果 Windows 把新图标收进右下角 **^** 隐藏区域，可将它拖到外面的托盘区域。程序不修改任务栏设置。
 
-图标空间有限，小数百分比向下取整显示；不到 1% 时显示 **<1**，鼠标悬停显示完整百分比。读取中或暂不可用时图标显示 **--**，悬停可查看状态；不显示旧数字或模拟数据。
+图标空间有限，小数百分比向下取整显示；不到 1% 时显示 **<1**，鼠标悬停显示完整百分比。刷新期间保留尚未过期的上次真实读数，悬停明确标注“正在刷新，显示上次成功读数”与更新时间，不再每分钟闪成 `--`。首次读取、实际读取失败或周窗口已重置时显示 **--**；不使用模拟数据，不保留失败或过期后的数字。
 
 如果系统禁用 Windows Script Host，可以在 PowerShell 运行：
 
@@ -51,7 +51,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Create-Codex-Shortcut.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Start-Widget.ps1
 ```
 
-启动时读取一次，此后每 **1 分钟**在后台自动读取额度；左键单击或右键选择刷新均可立即读取。手动刷新会重新计算下个自动刷新时间。读取未完成时不重复请求；失败后清除数字并显示“暂不可用”，等下个周期重试。电脑休眠后恢复时，若已到周期会读取一次，不补发休眠期间的请求。悬停倒计时在本机随时间更新，额度百分比来自最近一次成功读取，并显示“几分钟前更新”。到重置时间时清除旧数字并自动读取。退出工具后停止刷新。
+启动时读取一次，此后每 **1 分钟**在后台自动读取额度；左键单击或右键选择刷新均可立即读取。手动刷新会重新计算下个自动刷新时间。读取未完成时不重复请求；失败后立即清除数字并显示“暂不可用”，**10 秒后自动补试一次**，补试仍失败则回到每分钟刷新，避免连续请求。电脑休眠后恢复时，若已到周期会读取一次，不补发休眠期间的请求。悬停倒计时在本机随时间更新，额度百分比来自最近一次成功读取，并显示“几分钟前更新”。到重置时间时清除旧数字并自动读取；若此时已有读取在进行，不另起第二个请求。退出工具后停止刷新。
 
 ## 数据来源与周窗口
 
@@ -115,7 +115,7 @@ python .\build_release.py
 python .\build_installer.py
 ```
 
-分别输出 `dist\codex-weekly-widget-v1.2.1.zip` 和 `dist\CodexWeeklyWidget-Setup-v1.2.1-x64.exe`。源码 ZIP 使用明确的文件清单，不包含本机验证记录、截图、提取的 Codex 图标、缓存、认证文件或其他项目。源码启动器的桌面快捷方式图标在使用者电脑上从已有 Codex 只读提取，不随源码分发。
+分别输出 `dist\codex-weekly-widget-v1.2.2.zip` 和 `dist\CodexWeeklyWidget-Setup-v1.2.2-x64.exe`。源码 ZIP 使用明确的文件清单，不包含本机验证记录、截图、提取的 Codex 图标、缓存、认证文件或其他项目。源码启动器的桌面快捷方式图标在使用者电脑上从已有 Codex 只读提取，不随源码分发。
 
 安装器构建需要已有的 Windows x64 CPython 3.12（含 Tk）和 Windows .NET Framework C# 编译器，不自动安装任何依赖。`build_installer.py` 只复制明确列出的 CPython/Tcl/Tk 运行文件和标准库，不复制第三方 site-packages 或用户配置；运行时用 `python312._pth` 隔离系统 Python 与用户模块。附带组件的原始许可证见 [第三方组件说明](THIRD-PARTY-NOTICES.md)。安装器源码为 `windows/Desktop.cs`。
 

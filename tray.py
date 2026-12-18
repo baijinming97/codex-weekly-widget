@@ -24,6 +24,7 @@ WINDOW_TITLE = "CodexWeeklyTray"
 # Official native entry point. This version has no Usage-section deep link.
 CODEX_SETTINGS_URI = "codex://settings"
 AUTO_REFRESH_SECONDS = 60
+QUICK_RETRY_SECONDS = 10
 WNDPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, w.HWND, w.UINT, w.WPARAM, w.LPARAM)
 
 
@@ -174,6 +175,8 @@ class TrayApp:
         self.busy = False
         self._auto_refresh_enabled = auto_refresh
         self._next_refresh_at = time.monotonic() if auto_refresh else None
+        self._quick_retry_used = False
+        self._quick_retry_pending = False
         self.quota: WeeklyQuota | None = None
         self.reason = "尚未读取；左键单击刷新"
         self.client = None
@@ -207,17 +210,21 @@ class TrayApp:
         self._after_id = root.after(100, self._poll)
 
     def tooltip(self):
-        if self.busy:
+        if self.busy and self.quota is None:
             return "Codex 周额度：读取中…"
         if self.quota is None:
-            retry = f"每{AUTO_REFRESH_SECONDS // 60}分钟自动重试；左键刷新 / 右键菜单" if self._auto_refresh_enabled else "左键刷新 / 右键菜单"
+            retry = "左键刷新 / 右键菜单"
+            if self._auto_refresh_enabled:
+                delay = f"{QUICK_RETRY_SECONDS}秒后自动重试" if self._quick_retry_pending else f"每{AUTO_REFRESH_SECONDS // 60}分钟自动重试"
+                retry = delay + "；" + retry
             return "Codex 周额度：暂不可用\n" + self.reason + "\n" + retry
         age = max(0, int(time.time() - self.quota.fetched_at))
         updated = "刚刚更新" if age < 60 else f"{age // 60} 分钟前更新"
+        action = "正在刷新，显示上次成功读数" if self.busy else (f"{AUTO_REFRESH_SECONDS // 60}分钟自动刷新 / 左键刷新" if self._auto_refresh_enabled else "左键刷新")
         return (f"Codex 本周剩余 {percent_text(self.quota.remaining_percent)}\n"
                 f"{countdown_text(self.quota.resets_at)}\n"
                 f"重置：{reset_text(self.quota.resets_at)} UTC+02:00\n"
-                f"{updated} · " + (f"{AUTO_REFRESH_SECONDS // 60}分钟自动刷新 / 左键刷新" if self._auto_refresh_enabled else "左键刷新"))
+                f"{updated} · {action}")
 
     def _sync_icon(self):
         if self.closed:
@@ -329,13 +336,20 @@ class TrayApp:
         except OSError:
             messagebox.showerror("Codex 周额度", "暂不可用：无法打开 Codex 设置，请检查本机 Codex 的链接关联。", parent=self.root)
 
-    def refresh(self):
+    def refresh(self, *, quick_retry=False):
         if self.closed or self.busy:
             return
+        if not quick_retry:
+            self._quick_retry_used = False
+        self._quick_retry_pending = False
         # A manual attempt also restarts the interval, avoiding back-to-back reads.
         if self._auto_refresh_enabled:
             self._next_refresh_at = time.monotonic() + AUTO_REFRESH_SECONDS
-        self.busy, self.quota = True, None
+        # Keep only a real, unexpired last success while the replacement is in flight.
+        # A failed read still clears it below; no stale reset window is displayed.
+        if self.quota is not None and self.quota.resets_at <= time.time():
+            self.quota = None
+        self.busy = True
         self.reason = ""
         self._sync_icon()
         client = self.client = AppServerClient()
@@ -356,9 +370,13 @@ class TrayApp:
         self.busy, self.client = False, None
         if isinstance(result, WeeklyQuota) and result.resets_at > time.time():
             self.quota, self.reason = result, ""
+            self._quick_retry_used = self._quick_retry_pending = False
         else:
             self.quota = None
             self.reason = result if isinstance(result, str) else "已到重置时间，请刷新"
+            if self._auto_refresh_enabled and not self._quick_retry_used:
+                self._quick_retry_used = self._quick_retry_pending = True
+                self._next_refresh_at = time.monotonic() + QUICK_RETRY_SECONDS
         self._sync_icon()
 
     def _auto_refresh_if_due(self):
@@ -366,7 +384,7 @@ class TrayApp:
                 or self._next_refresh_at is None):
             return
         if time.monotonic() >= self._next_refresh_at:
-            self.refresh()
+            self.refresh(quick_retry=self._quick_retry_pending)
 
     def _poll(self):
         if self.closed:
@@ -391,8 +409,10 @@ class TrayApp:
         except queue.Empty:
             pass
         if self.quota is not None and self.quota.resets_at <= time.time():
-            self._apply_result("已到重置时间，请刷新")
-            if self._auto_refresh_enabled:
+            # Expiry during an in-flight read must not clear its busy/client state
+            # or allow a second reader to race the current one.
+            self.quota, self.reason = None, "已到重置时间，请刷新"
+            if self._auto_refresh_enabled and not self.busy:
                 self._next_refresh_at = time.monotonic()
         self._auto_refresh_if_due()
         self._sync_icon()
